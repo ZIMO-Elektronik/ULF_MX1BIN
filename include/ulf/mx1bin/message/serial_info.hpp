@@ -13,9 +13,8 @@
 #include <cstdint>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "ack.hpp"
 #include "message_base.hpp"
 
@@ -31,17 +30,10 @@ struct SerialInfo {
             .code = Command::SerialInfo};
   uint8_t toolID{}; ///< Tool ID
   uint8_t action{}; ///<
-  template<Encoder E>
-  E encode(E e) const {
-    return head.encode(e).uint8(toolID).uint8(action);
-  }
-  template<Decoder D>
-  static std::expected<SerialInfo, std::errc> decode(D& d) {
-    auto const head{Head::decode(d)};
-    if (!head || !d.has_at_least(sizeof(toolID) + sizeof(action)))
-      return std::unexpected(std::errc::invalid_argument);
-    return SerialInfo{.head = *head, .toolID = d.uint8(), .action = d.uint8()};
-  }
+
+  using members =
+    member_list<member<&SerialInfo::toolID>, member<&SerialInfo::action>>;
+
   constexpr bool operator==(SerialInfo const&) const = default;
   constexpr SerialInfo& operator=(SerialInfo const&) = default;
 };

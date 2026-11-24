@@ -14,9 +14,8 @@
 #include <ztl/ztl.hpp>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "ack.hpp"
 #include "message_base.hpp"
 
@@ -52,38 +51,14 @@ struct DecoderMultiCvManip {
     uint8_t sequenceID{};              ///< XPom sequence ID
     std::array<uint8_t, 4uz> values{}; ///< Values
     uint8_t cError{};                  ///< Error code (if any)
-    template<Encoder E>
-    /// Encode
-    E encode(E e) const {
-      return head.encode(e)
-        .uint16(cAdr)
-        .uint16(index)
-        .uint8(variable)
-        .uint8(sequenceID)
-        .uint8(values[0uz])
-        .uint8(values[1uz])
-        .uint8(values[2uz])
-        .uint8(values[3uz])
-        .uint8(cError);
-    }
-    /// Decode
-    template<Decoder D>
-    static std::expected<ReplyL2, std::errc> decode(D& d) {
-      auto const head{Head::decode(d)};
-      if (!head ||
-          !d.has_at_least(sizeof(cAdr) + sizeof(index) + sizeof(variable) +
-                          sizeof(sequenceID) + 4uz /*values*/ + sizeof(cError)))
-        return std::unexpected{std::errc::invalid_argument};
-      return ReplyL2{
-        .head = *head,
-        .cAdr = d.uint16(),
-        .index = d.uint16(),
-        .variable = d.uint8(),
-        .sequenceID = d.uint8(),
-        .values = std::array{d.uint8(), d.uint8(), d.uint8(), d.uint8()},
-        .cError = d.uint8(),
-      };
-    }
+
+    using members = member_list<member<&ReplyL2::cAdr>,
+                                member<&ReplyL2::index>,
+                                member<&ReplyL2::variable>,
+                                member<&ReplyL2::sequenceID>,
+                                member<&ReplyL2::values>,
+                                member<&ReplyL2::cError>>;
+
     constexpr bool operator==(ReplyL2 const&) const = default;
     constexpr ReplyL2& operator=(ReplyL2 const&) = default;
   };
@@ -103,39 +78,20 @@ struct DecoderMultiCvManip {
     uint16_t index{};                 ///< CV page index
     uint8_t variable{};               ///< CV index
     uint8_t sequenceID{};             ///< XPom sequence ID
-    enum Error : uint8_t {
+    enum class Error : uint8_t {
       QueueFull = 0u,           ///< Queue is full
       AddressMismatch = 1u,     ///< Address does not match queue
       SequenceIDNotUnique = 2u, ///< SequenceID already occupied in queue
       Undefined = 255u,         ///< Undefined
     } error;                    ///< Error (Rejection reason)
-    template<Encoder E>
-    E encode(E e) const {
-      return head.encode(e)
-        .uint8(busy)
-        .uint16(cAdr)
-        .uint16(index)
-        .uint8(variable)
-        .uint8(sequenceID)
-        .uint8(error);
-    }
-    template<Decoder D>
-    static std::expected<Busy, std::errc> decode(D& d) {
-      auto const head{Head::decode(d)};
-      if (!head || !d.has_at_least(sizeof(busy) + sizeof(cAdr) + sizeof(index) +
-                                   sizeof(variable) + sizeof(sequenceID) +
-                                   sizeof(error)))
-        return std::unexpected{std::errc::invalid_argument};
-      return Busy{
-        .head = *head,
-        .busy = d.uint8(),
-        .cAdr = d.uint16(),
-        .index = d.uint16(),
-        .variable = d.uint8(),
-        .sequenceID = d.uint8(),
-        .error = static_cast<Error>(d.uint8()),
-      };
-    }
+
+    using members = member_list<member<&Busy::busy>,
+                                member<&Busy::cAdr>,
+                                member<&Busy::index>,
+                                member<&Busy::variable>,
+                                member<&Busy::sequenceID>,
+                                member<&Busy::error>>;
+
     constexpr bool operator==(Busy const&) const = default;
     constexpr Busy& operator=(Busy const&) = default;
   };
@@ -151,17 +107,9 @@ struct DecoderMultiCvManip {
               .code = Command::DecoderMultiCvManip};
     bitfields::DecoderAddress cAdr{}; ///< Active Decoder address
     uint8_t cError{};                 ///< Error
-    template<Encoder E>
-    E encode(E e) const {
-      return head.encode(e).uint16(cAdr).uint8(cError);
-    }
-    template<Decoder D>
-    static std::expected<Error, std::errc> decode(D& d) {
-      auto const head{Head::decode(d)};
-      if (!head || !d.has_at_least(sizeof(cAdr) + sizeof(cError)))
-        return std::unexpected{std::errc::invalid_argument};
-      return Error{.head = *head, .cAdr = d.uint16(), .cError = d.uint8()};
-    }
+
+    using members = member_list<member<&Error::cAdr>, member<&Error::cError>>;
+
     constexpr bool operator==(Error const&) const = default;
     constexpr Error& operator=(Error const&) = default;
   };
@@ -177,34 +125,13 @@ struct DecoderMultiCvManip {
   uint8_t variable{};                         ///< CV address
   uint8_t sequenceID{};                       ///< XPom sequence ID
   ztl::inplace_vector<uint8_t, 4uz> values{}; ///< Values
-  /// Encode
-  template<Encoder E>
-  E encode(E e) const {
-    e = head.encode(e).uint16(cAdr).uint16(index).uint8(variable).uint8(
-      sequenceID);
-    std::ranges::for_each(values, [&e](uint8_t v) { e = e.uint8(v); });
-    return e;
-  }
-  /// Decode
-  template<Decoder D>
-  static std::expected<DecoderMultiCvManip, std::errc> decode(D& d) {
-    auto const head{Head::decode(d)};
-    if (!head || !d.has_at_least(sizeof(cAdr) + sizeof(index) +
-                                 sizeof(variable) + sizeof(sequenceID)))
-      return std::unexpected{std::errc::invalid_argument};
-    DecoderMultiCvManip result{
-      .head = *head,
-      .cAdr = d.uint16(),
-      .index = d.uint16(),
-      .variable = d.uint8(),
-      .sequenceID = d.uint8(),
-    };
-    while (!result.values.full()) {
-      if (auto const value{d.s_uint8()}; !value) break;
-      else result.values.push_back(*value);
-    }
-    return result;
-  }
+
+  using members = member_list<member<&DecoderMultiCvManip::cAdr>,
+                              member<&DecoderMultiCvManip::index>,
+                              member<&DecoderMultiCvManip::variable>,
+                              member<&DecoderMultiCvManip::sequenceID>,
+                              member<&DecoderMultiCvManip::values>>;
+
   constexpr bool operator==(DecoderMultiCvManip const&) const = default;
   constexpr DecoderMultiCvManip&
   operator=(DecoderMultiCvManip const&) = default;

@@ -21,8 +21,7 @@
 #include <ztl/inplace_vector.hpp>
 #include "bitfields.hpp"
 #include "commands.hpp"
-#include "decoder.hpp"
-#include "encoder.hpp"
+#include "concepts.hpp"
 #include "utility.hpp"
 
 #include "message/acceleration.hpp"
@@ -47,50 +46,66 @@
 
 namespace ulf::mx1bin {
 
-/// Encodable concept
-template<typename T, typename E = StreamEncoder<std::vector<uint8_t>>>
-concept Encodable = requires {
-  { &T::template encode<E> } -> std::same_as<E (T::*)(E) const>;
-};
+namespace detail {
 
-/// Decodable concept
+/// This concept explicitly states types that are Short messages even if the
+/// definition says otherwise
 ///
-/// \note This is safe, since return is checked against the actual type
+/// \tparam T Message
+template<class T>
+concept ShortMessageException = false;
+
+/// This concept explicitly states types that are Long messages even if the
+/// definition says otherwise
+///
+/// \tparam T Message
+template<class T>
+concept LongMessageException = false;
+
+} // namespace detail
+
+/// Protocol message concept
+///
+/// \details
+/// Many mechanisms used in this library need a definition for a message head
+/// and their respective member lists
+///
+/// \tparam T Message
 template<typename T>
-concept Decodable = requires(T t, StreamDecoder<char const*, char const*>& d) {
-  { T::decode(d) } -> std::same_as<std::expected<T, std::errc>>;
-};
+concept ProtocolMessage = detail::has_member_list<T> && detail::has_head<T> &&
+                          detail::has_member_list<typename T::Head>;
+
+/// Protocol head concept
+///
+/// \tparam T Message head
+template<typename T>
+concept ProtocolHead = detail::has_member_list<T> && !detail::has_head<T>;
 
 /// Long frame message concept
-template<typename T>
-concept Long = requires(T t) {
-  requires std::same_as<typename T::Head, detail::LongHead> ||
-             std::same_as<typename T::Head, detail::ReplyLongHead>;
-};
+///
+/// \details
+/// Unless an exception says otherwise, a message is long when its stream size
+/// exceeds 14 bytes total.
+///
+/// \tparam T Message
+template<class T>
+concept LongMessage =
+  detail::LongMessageException<T> ||
+  (!detail::ShortMessageException<T> && ProtocolMessage<T> && requires {
+    requires T::members::stream_size + T::Head::members::stream_size > 15uz;
+  });
 
 /// Short frame message concept
-template<typename T>
-concept Short = requires(T t) {
-  requires std::same_as<typename T::Head, detail::Head> ||
-             std::same_as<typename T::Head, detail::ReplyHead>;
-};
-
-/// Decode helper
 ///
-/// \tparam T Decodable type
-/// \tparam R Range type
-/// \param r  Input range
-/// \retval T         Decoded message
-/// \retval std::errc Malformed stream
-template<Decodable T, std::ranges::input_range R>
-constexpr std::expected<T, std::errc> decode(R const& r) {
-  using crc_type = std::conditional_t<Short<T>, uint8_t, uint16_t>;
-
-  StreamDecoder d(r);
-  d.strip();
-  d.template strip_crc<crc_type>();
-  return T::decode(d);
-}
+/// \details
+/// Unless an exception says otherwise, a message is short when its stream size
+/// does NOT exceed 14 bytes.
+///
+/// \tparam T Message
+template<class T>
+concept ShortMessage =
+  detail::ShortMessageException<T> ||
+  (!detail::LongMessageException<T> && ProtocolMessage<T> && !LongMessage<T>);
 
 /// Message
 using Message = std::variant<Ack,
@@ -132,6 +147,58 @@ using Message = std::variant<Ack,
                              DecoderMultiCvManip::Busy,
                              DecoderMultiCvManip::Error>;
 
-using Packet = ztl::inplace_vector<uint8_t, sizeof(Message) * 2u>;
+namespace detail {
+
+/// Total stream size of a given message
+///
+/// \tparam M Message
+template<ProtocolMessage M>
+constexpr auto message_stream_size = [] {
+  using head_t = typename M::Head;
+  using head_members_t = typename head_t::members;
+  using message_t = M;
+  using message_members_t = typename message_t::members;
+
+  return head_members_t::stream_size + message_members_t::stream_size;
+}();
+
+/// Required stream size of a given message excluding optionals
+///
+/// \tparam M Message
+template<ProtocolMessage M>
+constexpr auto required_message_stream_size = [] {
+  using head_t = typename M::Head;
+  using head_members_t = typename head_t::members;
+  using message_t = M;
+  using message_members_t = typename message_t::members;
+  return head_members_t::required_stream_size +
+         message_members_t::required_stream_size;
+}();
+
+/// CRC stream size of a given message
+///
+/// \tparam M Message
+template<ProtocolMessage M>
+constexpr auto crc_stream_size = ShortMessage<M>  ? 1u
+                                 : LongMessage<M> ? 2u
+                                                  : 0u;
+
+/// Maximum stream size of all defined messages
+constexpr auto max_message_stream_size =
+  []<std::size_t... I>(std::index_sequence<I...>) consteval {
+    return std::max(
+      {(crc_stream_size<std::variant_alternative_t<I, Message>> +
+        message_stream_size<std::variant_alternative_t<I, Message>>)...});
+  }(std::make_index_sequence<std::variant_size_v<Message>>{});
+
+} // namespace detail
+
+/// Packet
+using Packet =
+  ztl::inplace_vector<uint8_t,
+                      2u                                       // SOF
+                        + detail::max_message_stream_size * 2u // Message
+                        + 1u                                   // EOT
+                      >;
 
 } // namespace ulf::mx1bin

@@ -13,9 +13,8 @@
 #include <cstdint>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "ack.hpp"
 #include "message_base.hpp"
 
@@ -29,15 +28,9 @@ struct Reset {
                                     detail::defaultSender,
                                     StationType::MX1},
             .code = Command::Reset};
-  template<Encoder E>
-  E encode(E e) const {
-    return head.encode(e);
-  }
-  template<Decoder D>
-  static std::expected<Reset, std::errc> decode(D& d) {
-    if (auto const head{Head::decode(d)}) return Reset{.head = *head};
-    else return std::unexpected(head.error());
-  }
+
+  using members = member_list<>;
+
   constexpr bool operator==(Reset const&) const = default;
   constexpr Reset& operator=(Reset const&) = default;
 };
