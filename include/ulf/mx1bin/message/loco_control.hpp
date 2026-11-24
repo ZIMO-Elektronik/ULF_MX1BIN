@@ -13,9 +13,8 @@
 #include <cstdint>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "message_base.hpp"
 
 namespace ulf::mx1bin {
@@ -31,19 +30,8 @@ struct LocoControl {
     Error error{Error::NO_ERROR};
     bitfields::ControlPayload payload{};
 
-    template<Encoder E>
-    E encode(E e) const {
-      return head.encode(e).uint8(std::to_underlying(error)).uint8(payload);
-    }
-    template<Decoder D>
-    static std::expected<Reply, std::errc> decode(D& d) {
-      auto const head{Head::decode(d)};
-      if (!head || !d.has_at_least(sizeof(error) + sizeof(payload)))
-        return std::unexpected(std::errc::invalid_argument);
-      return Reply{.head = *head,
-                   .error = static_cast<Error>(d.uint8()),
-                   .payload = d.uint8()};
-    }
+    using members = member_list<member<&Reply::error>, member<&Reply::payload>>;
+
     constexpr bool operator==(Reply const&) const = default;
     constexpr Reply& operator=(Reply const&) = default;
   };
@@ -60,32 +48,15 @@ struct LocoControl {
   std::optional<uint8_t> cData3{};                ///< F9..12
   std::optional<uint8_t> cData4{};                ///< F13..20
   std::optional<uint8_t> cData5{};                ///< F21..28
-  template<Encoder E>
-  E encode(E e) const {
-    return head.encode(e)
-      .uint16(cAdr)
-      .uint8(cSpeed)
-      .uint8(cData1)
-      .uint8(cData2)
-      .uint8(cData3)
-      .uint8(cData4)
-      .uint8(cData5);
-  }
-  template<Decoder D>
-  static std::expected<LocoControl, std::errc> decode(D& d) {
-    auto const head{Head::decode(d)};
-    if (!head || !d.has_at_least(sizeof(cAdr) + sizeof(cSpeed)))
-      return std::unexpected(std::errc::invalid_argument);
-    return LocoControl{.head = *head,
-                       .cAdr = d.uint16(),
-                       .cSpeed = d.uint8(),
-                       // Add optional data
-                       .cData1 = d.s_uint8(),
-                       .cData2 = d.s_uint8(),
-                       .cData3 = d.s_uint8(),
-                       .cData4 = d.s_uint8(),
-                       .cData5 = d.s_uint8()};
-  }
+
+  using members = member_list<member<&LocoControl::cAdr>,
+                              member<&LocoControl::cSpeed>,
+                              member<&LocoControl::cData1>,
+                              member<&LocoControl::cData2>,
+                              member<&LocoControl::cData3>,
+                              member<&LocoControl::cData4>,
+                              member<&LocoControl::cData5>>;
+
   constexpr bool operator==(LocoControl const&) const = default;
   constexpr LocoControl& operator=(LocoControl const&) = default;
 };

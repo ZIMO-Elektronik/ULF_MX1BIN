@@ -13,9 +13,8 @@
 #include <cstdint>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "message_base.hpp"
 
 namespace ulf::mx1bin {
@@ -48,29 +47,27 @@ struct CommandStationEquipmentQuery {
     std::optional<uint8_t> cSerNum_mh{}; ///< Serial Number [1]
     std::optional<uint8_t> cSerNum_ml{}; ///< Serial Number [2]
     std::optional<uint8_t> cSerNum_lo{}; ///< Serial Number [3]
-    template<Encoder E>
-    E encode(E e) const {
-      return head.encode(e)
-        .uint16(cAddress)
-        .uint8(cDevice)
-        .uint8(cRom_size)
-        .uint8(cRam_size)
-        .uint16(cPrintver)
-        .uint16(cVersion)
-        .uint8(cDate_day)
-        .uint8(cDate_month)
-        .uint8(cDate_century)
-        .uint8(cDate_year)
-        .uint8(cSwitches)
-        .uint8(cDevelopVersion)
-        .uint16(cBootRom)
-        .uint8(cBootRom_develop)
-        .uint8(values)
-        .uint8(cSerNum_hi)
-        .uint8(cSerNum_mh)
-        .uint8(cSerNum_ml)
-        .uint8(cSerNum_lo);
-    }
+
+    using members = member_list<member<&Reply::cAddress>,
+                                member<&Reply::cDevice>,
+                                member<&Reply::cRom_size>,
+                                member<&Reply::cRam_size>,
+                                member<&Reply::cPrintver>,
+                                member<&Reply::cVersion>,
+                                member<&Reply::cDate_day>,
+                                member<&Reply::cDate_month>,
+                                member<&Reply::cDate_century>,
+                                member<&Reply::cDate_year>,
+                                member<&Reply::cSwitches>,
+                                member<&Reply::cDevelopVersion>,
+                                member<&Reply::cBootRom>,
+                                member<&Reply::cBootRom_develop>,
+                                member<&Reply::values>,
+                                member<&Reply::cSerNum_hi>,
+                                member<&Reply::cSerNum_mh>,
+                                member<&Reply::cSerNum_ml>,
+                                member<&Reply::cSerNum_lo>>;
+
     constexpr bool operator==(Reply const&) const = default;
     constexpr Reply& operator=(Reply const&) = default;
   };
@@ -81,17 +78,9 @@ struct CommandStationEquipmentQuery {
                                     StationType::MX1},
             .code = Command::CommandStationEquipmentQuery};
   uint8_t const zero{}; ///< Zero --- Yes, zero..
-  template<Encoder E>
-  E encode(E e) const {
-    return head.encode(e).uint8(zero);
-  }
-  template<Decoder D>
-  static std::expected<CommandStationEquipmentQuery, std::errc> decode(D& d) {
-    auto const head{Head::decode(d)};
-    if (!head || !d.has_at_least(sizeof(zero)))
-      return std::unexpected(std::errc::invalid_argument);
-    return CommandStationEquipmentQuery{.head = *head, .zero = d.uint8()};
-  }
+
+  using members = member_list<member<&CommandStationEquipmentQuery::zero>>;
+
   constexpr bool
   operator==(CommandStationEquipmentQuery const&) const = default;
   constexpr CommandStationEquipmentQuery&

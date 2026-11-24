@@ -43,40 +43,44 @@ mx1bin_2message(std::span<uint8_t const> bytes) {
 
   // Check if at least the head exists
   if (!d.has_at_least(3u)) return std::unexpected(std::errc::invalid_argument);
-
-  d.uint8(); // Skip uSID
-  auto const info{bitfields::Info{d.uint8()}};
-  auto const code{static_cast<Command>(d.uint8())};
+  //
+  d.decode<uint8_t>(); // Skip uSID
+  auto const info{d.decode<bitfields::Info>()};
+  auto const code{d.decode<Command>()};
 
   auto const type{info.messageType};
   if (type == MessageType::Primary) {
     switch (code) {
-      case Command::Reset: return decode<Reset>(frame);
-      case Command::TrackControl: return decode<TrackControl>(frame);
-      case Command::LocoControl: return decode<LocoControl>(frame);
+      case Command::Reset: return strip_and_decode<Reset>(frame);
+      case Command::TrackControl: return strip_and_decode<TrackControl>(frame);
+      case Command::LocoControl: return strip_and_decode<LocoControl>(frame);
       case Command::InvertFunctionBits:
-        return decode<InvertFunctionBits>(frame);
-      case Command::Acceleration: return decode<Acceleration>(frame);
-      case Command::ShuttleTrain: return decode<ShuttleTrain>(frame);
-      case Command::AccessoryControl: return decode<AccessoryControl>(frame);
-      case Command::LocoMemoryQuery: return decode<LocoMemoryQuery>(frame);
+        return strip_and_decode<InvertFunctionBits>(frame);
+      case Command::Acceleration: return strip_and_decode<Acceleration>(frame);
+      case Command::ShuttleTrain: return strip_and_decode<ShuttleTrain>(frame);
+      case Command::AccessoryControl:
+        return strip_and_decode<AccessoryControl>(frame);
+      case Command::LocoMemoryQuery:
+        return strip_and_decode<LocoMemoryQuery>(frame);
       case Command::AccessoryMemoryQuery:
-        return decode<AccessoryMemoryQuery>(frame);
-      case Command::AddressControl: return decode<AddressControl>(frame);
+        return strip_and_decode<AccessoryMemoryQuery>(frame);
+      case Command::AddressControl:
+        return strip_and_decode<AddressControl>(frame);
       case Command::CommandStationIOQuery:
-        return decode<CommandStationIOQuery>(frame);
+        return strip_and_decode<CommandStationIOQuery>(frame);
       case Command::CommandStationCvManip:
-        return decode<CommandStationCvManip>(frame);
+        return strip_and_decode<CommandStationCvManip>(frame);
       case Command::CommandStationEquipmentQuery:
-        return decode<CommandStationEquipmentQuery>(frame);
-      case Command::SerialInfo: return decode<SerialInfo>(frame);
-      case Command::DecoderCvManip: return decode<DecoderCvManip>(frame);
+        return strip_and_decode<CommandStationEquipmentQuery>(frame);
+      case Command::SerialInfo: return strip_and_decode<SerialInfo>(frame);
+      case Command::DecoderCvManip:
+        return strip_and_decode<DecoderCvManip>(frame);
       default: return std::unexpected(std::errc::invalid_argument);
     }
 
   } else if (type == MessageType::L1Ack) {
     switch (code) {
-      case Command::DecoderCvManip: return decode<Ack>(frame);
+      case Command::DecoderCvManip: return strip_and_decode<Ack>(frame);
       default: return std::unexpected(std::errc::invalid_argument);
     }
   }
