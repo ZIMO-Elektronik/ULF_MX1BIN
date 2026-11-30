@@ -272,6 +272,49 @@ StreamDecoder(R const&)
   -> StreamDecoder<decltype(std::declval<R const&>().cbegin()),
                    decltype(std::declval<R const&>().cend())>;
 
+/// Decode message head
+///
+/// \warning Available data unchecked
+///
+/// \tparam Head    Head type
+/// \tparam I       Input iterator
+/// \tparam S       Sentinel for I
+///
+/// \param decoder  Decoder
+///
+/// \return Head        Decoded message head
+template<ProtocolHead Head, typename I, typename S>
+constexpr Head decode(StreamDecoder<I, S>& decoder) {
+  using head_t = Head;
+  using head_members_t = typename head_t::members;
+
+  return std::apply(
+    [&](auto&&... args) {
+      return Head{decoder.template decode<member_type_t<decltype(args)>>()...};
+    },
+    head_members_t::members);
+}
+
+/// Decode message head
+///
+/// \tparam Head    Head type
+/// \tparam I       Input iterator
+/// \tparam S       Sentinel for I
+///
+/// \param decoder  Decoder
+///
+/// \return std::errc   Not enough bytes
+/// \return Head        Decoded message head
+template<ProtocolHead Head, typename I, typename S>
+constexpr std::expected<Head, std::errc>
+try_decode(StreamDecoder<I, S>& decoder) {
+  using head_t = Head;
+  using head_members_t = typename head_t::members;
+  if (!decoder.has_at_least(head_members_t::required_stream_size))
+    return std::unexpected(std::errc::invalid_argument);
+  return decode<Head>(decoder);
+}
+
 /// Decode Message
 ///
 /// \tparam Message Message type
@@ -285,27 +328,18 @@ StreamDecoder(R const&)
 template<ProtocolMessage Message, typename I, typename S>
 constexpr std::expected<Message, std::errc>
 decode(StreamDecoder<I, S>& decoder) {
-  using head_t = typename Message::Head;
-  using head_members_t = typename head_t::members;
   using message_t = Message;
   using message_members_t = typename message_t::members;
+  using message_head_t = typename Message::Head;
 
   if (!decoder.has_at_least(detail::required_message_stream_size<Message>))
     return std::unexpected(std::errc::invalid_argument);
 
-  // Decode head
-  auto head = std::apply(
-    [&](auto&&... args) {
-      return typename Message::Head{
-        decoder.template decode<member_type_t<decltype(args)>>()...};
-    },
-    head_members_t::members);
-
-  // Decode message body
   return std::apply(
     [&](auto&&... args) {
       return Message{
-        head, decoder.template decode<member_type_t<decltype(args)>>()...};
+        decode<message_head_t>(decoder),
+        decoder.template decode<member_type_t<decltype(args)>>()...};
     },
     message_members_t::members);
 }

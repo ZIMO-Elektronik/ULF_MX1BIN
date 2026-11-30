@@ -74,6 +74,12 @@ template<typename T>
 concept ProtocolMessage = detail::has_member_list<T> && detail::has_head<T> &&
                           detail::has_member_list<typename T::Head>;
 
+/// Protocol head concept
+///
+/// \tparam T Message head
+template<typename T>
+concept ProtocolHead = detail::has_member_list<T> && !detail::has_head<T>;
+
 /// Long frame message concept
 ///
 /// \details

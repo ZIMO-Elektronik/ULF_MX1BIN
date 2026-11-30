@@ -43,47 +43,50 @@ mx1bin_2message(std::span<uint8_t const> bytes) {
   StreamDecoder d{frame};
   d.strip(); // Remove SOF
 
-  // Check if at least the head exists
-  if (!d.has_at_least(3u)) return std::unexpected(std::errc::invalid_argument);
-  //
-  d.decode<uint8_t>(); // Skip uSID
-  auto const info{d.decode<bitfields::Info>()};
-  auto const code{d.decode<Command>()};
+  // Try to decode the head
+  if (auto const head{try_decode<detail::Head>(d)}; !head)
+    return std::unexpected(std::errc::invalid_argument);
 
-  auto const type{info.messageType};
-  if (type == MessageType::Primary) {
-    switch (code) {
-      case Command::Reset: return strip_and_decode<Reset>(frame);
-      case Command::TrackControl: return strip_and_decode<TrackControl>(frame);
-      case Command::LocoControl: return strip_and_decode<LocoControl>(frame);
-      case Command::InvertFunctionBits:
-        return strip_and_decode<InvertFunctionBits>(frame);
-      case Command::Acceleration: return strip_and_decode<Acceleration>(frame);
-      case Command::ShuttleTrain: return strip_and_decode<ShuttleTrain>(frame);
-      case Command::AccessoryControl:
-        return strip_and_decode<AccessoryControl>(frame);
-      case Command::LocoMemoryQuery:
-        return strip_and_decode<LocoMemoryQuery>(frame);
-      case Command::AccessoryMemoryQuery:
-        return strip_and_decode<AccessoryMemoryQuery>(frame);
-      case Command::AddressControl:
-        return strip_and_decode<AddressControl>(frame);
-      case Command::CommandStationIOQuery:
-        return strip_and_decode<CommandStationIOQuery>(frame);
-      case Command::CommandStationCvManip:
-        return strip_and_decode<CommandStationCvManip>(frame);
-      case Command::CommandStationEquipmentQuery:
-        return strip_and_decode<CommandStationEquipmentQuery>(frame);
-      case Command::SerialInfo: return strip_and_decode<SerialInfo>(frame);
-      case Command::DecoderCvManip:
-        return strip_and_decode<DecoderCvManip>(frame);
-      default: return std::unexpected(std::errc::invalid_argument);
-    }
-
-  } else if (type == MessageType::L1Ack) {
-    switch (code) {
-      case Command::DecoderCvManip: return strip_and_decode<Ack>(frame);
-      default: return std::unexpected(std::errc::invalid_argument);
+  else {
+    switch (head->info.messageType) {
+      case MessageType::Primary:
+        switch (head->code) {
+          case Command::Reset: return strip_and_decode<Reset>(frame);
+          case Command::TrackControl:
+            return strip_and_decode<TrackControl>(frame);
+          case Command::LocoControl:
+            return strip_and_decode<LocoControl>(frame);
+          case Command::InvertFunctionBits:
+            return strip_and_decode<InvertFunctionBits>(frame);
+          case Command::Acceleration:
+            return strip_and_decode<Acceleration>(frame);
+          case Command::ShuttleTrain:
+            return strip_and_decode<ShuttleTrain>(frame);
+          case Command::AccessoryControl:
+            return strip_and_decode<AccessoryControl>(frame);
+          case Command::LocoMemoryQuery:
+            return strip_and_decode<LocoMemoryQuery>(frame);
+          case Command::AccessoryMemoryQuery:
+            return strip_and_decode<AccessoryMemoryQuery>(frame);
+          case Command::AddressControl:
+            return strip_and_decode<AddressControl>(frame);
+          case Command::CommandStationIOQuery:
+            return strip_and_decode<CommandStationIOQuery>(frame);
+          case Command::CommandStationCvManip:
+            return strip_and_decode<CommandStationCvManip>(frame);
+          case Command::CommandStationEquipmentQuery:
+            return strip_and_decode<CommandStationEquipmentQuery>(frame);
+          case Command::SerialInfo: return strip_and_decode<SerialInfo>(frame);
+          case Command::DecoderCvManip:
+            return strip_and_decode<DecoderCvManip>(frame);
+          default: return std::unexpected(std::errc::invalid_argument);
+        }
+      case MessageType::L1Ack:
+        switch (head->code) {
+          case Command::DecoderCvManip: return strip_and_decode<Ack>(frame);
+          default: return std::unexpected(std::errc::invalid_argument);
+        }
+      default: return std::unexpected(std::errc::broken_pipe);
     }
   }
 
