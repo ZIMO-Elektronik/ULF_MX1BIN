@@ -39,9 +39,11 @@
 |     17 |          Data | 1 Byte | cDate_year                              | `Y`   | Year of SW release          |
 |     18 |          Data | 1 Byte | cSwitches                               | -     | Switches                    |
 |     19 |          Data | 1 Byte | cVersion_l                              | -     | SW-Version patch            |
-|     20 |          Data | 1 Byte | cBootRom                                | -     | Boot ROM version number     |
-|     21 |          Data | 1 Byte | `zero`                                  | `0`   | Values for command station? |
-|     22 | Optional Data | 4 Byte | cSerNum                                 | -     | 4-byte Serial number        |
+|     20 |          Data | 1 Byte | cBootRom_h                              | -     | Boot ROM version major      |
+|     21 |          Data | 1 Byte | cBootRom_m                              | -     | Boot ROM version minor      |
+|     22 |          Data | 1 Byte | cBootRom_l                              | -     | Boot ROM version develop    |
+|     23 |          Data | 1 Byte | `zero`                                  | `0`   | Values for command station? |
+|     24 | Optional Data | 4 Byte | cSerNum                                 | -     | 4-byte Serial number        |
 
 ---
 

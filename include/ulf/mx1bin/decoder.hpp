@@ -23,15 +23,38 @@ namespace ulf::mx1bin {
 template<std::input_iterator I, std::sentinel_for<I> S>
 struct StreamDecoder;
 
+/// A Message is decodable if `decode` can be defined for this Message
+///
+/// \tparam T Type
+/// \tparam D Decoder type
 template<typename T, typename D = StreamDecoder<char const*, char const*>>
 concept DecodableProtocolMessage =
   ProtocolMessage<T> && requires(T t, D d) { decode<T>(d); };
 
+/// StreamDecoder
+///
+/// \details
+/// The StreamDecoder iterates over a given input stream and decodes values from
+/// it.
+///
+/// \tparam I Input iterator
+/// \tparam S Sentinel for <I>
 template<std::input_iterator I, std::sentinel_for<I> S>
 struct StreamDecoder {
+  /// Range CTor
+  ///
+  /// \tparam R Input range type
+  ///
+  /// \param r Input range
   template<std::ranges::input_range R>
   constexpr StreamDecoder(R const& r)
     : _iter{std::ranges::cbegin(r)}, _end{std::ranges::cend(r)} {}
+
+  /// CTor
+  ///
+  /// \param i Input iterator
+  /// \param s Sentinel
+  constexpr StreamDecoder(I i, S s) : _iter{i}, _end{s} {}
 
   /// Strips SOH and EOH
   ///
@@ -97,6 +120,11 @@ struct StreamDecoder {
 
   /// -- Required fields --
 
+  /// Decode trivial data
+  ///
+  /// \tparam T Data type
+  ///
+  /// \return Decoded value
   template<trivial_data T>
   constexpr T decode() {
     if constexpr (std::same_as<uint8_t, T>) {
@@ -106,12 +134,22 @@ struct StreamDecoder {
     } else std::unreachable();
   }
 
+  /// Decode strong enum
+  ///
+  /// \tparam T Enum type
+  ///
+  /// \return Decoded value
   template<class T>
   requires strong_enum<T, std::uint8_t> || strong_enum<T, std::uint16_t>
   constexpr auto decode() {
     return static_cast<T>(decode<std::underlying_type_t<T>>());
   }
 
+  /// Decode bitfield
+  ///
+  /// \tparam T Bitfield type
+  ///
+  /// \return Decoded values
   template<class T>
   requires bitfield<T, std::uint8_t> || bitfield<T, std::uint16_t>
   constexpr auto decode() {
@@ -122,6 +160,12 @@ struct StreamDecoder {
 
   /// -- Optional fields --
 
+  /// Decode optional trivial data
+  ///
+  /// \tparam T Optional type
+  ///
+  /// \return std::nullopt  Out of range
+  /// \return T             Decoded value
   template<typename T>
   requires detail::is_optional<T> && optional_trivial_data<T>
   constexpr T decode() {
@@ -132,6 +176,12 @@ struct StreamDecoder {
     } else std::unreachable();
   }
 
+  /// Decode optional strong enum
+  ///
+  /// \tparam T Optional type
+  ///
+  /// \return std::nullopt  Out of range
+  /// \return T             Decoded value
   template<typename T>
   requires optional_strong_enum<T, std::uint8_t> ||
            optional_strong_enum<T, std::uint16_t>
@@ -141,6 +191,12 @@ struct StreamDecoder {
         std::optional<std::underlying_type_t<detail::remove_optional_t<T>>>>());
   }
 
+  /// Decode optional bitfield
+  ///
+  /// \tparam T Optional type
+  ///
+  /// \return std::nullopt  Out of range
+  /// \return T             Decoded value
   template<class T>
   requires optional_bitfield<T, uint8_t> || optional_bitfield<T, uint16_t>
   constexpr auto decode() {
@@ -208,14 +264,25 @@ private:
   S _end;  ///< End
 };
 
+/// Range deduction guide
+///
+/// \tparam R Input range
 template<std::ranges::input_range R>
 StreamDecoder(R const&)
   -> StreamDecoder<decltype(std::declval<R const&>().cbegin()),
                    decltype(std::declval<R const&>().cend())>;
 
-template<class Message, typename I, typename S>
-requires detail::has_member_list<Message> && detail::has_head<Message> &&
-         detail::has_member_list<typename Message::Head>
+/// Decode Message
+///
+/// \tparam Message Message type
+/// \tparam I       Input iterator
+/// \tparam S       Sentinel for I
+///
+/// \param decoder  Message decoder
+///
+/// \return std::errc   Not enough bytes
+/// \return Message     Decoded message
+template<ProtocolMessage Message, typename I, typename S>
 constexpr std::expected<Message, std::errc>
 decode(StreamDecoder<I, S>& decoder) {
   using head_t = typename Message::Head;
@@ -223,10 +290,10 @@ decode(StreamDecoder<I, S>& decoder) {
   using message_t = Message;
   using message_members_t = typename message_t::members;
 
-  if (!decoder.has_at_least(head_members_t::required_stream_size +
-                            message_members_t::required_stream_size))
+  if (!decoder.has_at_least(detail::required_message_stream_size<Message>))
     return std::unexpected(std::errc::invalid_argument);
 
+  // Decode head
   auto head = std::apply(
     [&](auto&&... args) {
       return typename Message::Head{
@@ -234,6 +301,7 @@ decode(StreamDecoder<I, S>& decoder) {
     },
     head_members_t::members);
 
+  // Decode message body
   return std::apply(
     [&](auto&&... args) {
       return Message{
@@ -242,12 +310,32 @@ decode(StreamDecoder<I, S>& decoder) {
     message_members_t::members);
 }
 
+/// Decode Message
+///
+/// \tparam Message Message type
+/// \tparam R       Input range type
+///
+/// \param r  Range to decode from
+///
+/// \return std::errc   Insufficient data
+/// \return Message     Decoded message
 template<class Message, std::ranges::input_range R>
 constexpr auto decode(R const& r) {
   StreamDecoder decoder{r};
   return decode<Message>(decoder);
 }
 
+/// Strip stream and decode Message
+///
+/// Strips `SOF`, `EOT` and `CRC` (dependent)
+///
+/// \tparam Message Message type
+/// \tparam R       Input range type
+///
+/// \param r  Range to decode from
+///
+/// \return std::errc   Insufficient data
+/// \return Message     Decoded message
 template<class Message, std::ranges::input_range R>
 constexpr auto strip_and_decode(R const& r) {
   StreamDecoder decoder{r};

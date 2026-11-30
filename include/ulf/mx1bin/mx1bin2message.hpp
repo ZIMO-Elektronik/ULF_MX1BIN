@@ -26,7 +26,9 @@ namespace ulf::mx1bin {
 /// MX1Bin 2 DCC
 ///
 /// \param bytes  MX1Bin frame
+///
 /// \return       DCC Packet
+///
 /// \warning
 /// Currently only handles short primary MX1 messages, with the exception of
 /// `Command 19 L1Ack`

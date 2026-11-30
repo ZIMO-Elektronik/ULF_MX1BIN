@@ -100,5 +100,27 @@
     "__hash_table": "cpp",
     "__node_handle": "cpp",
     "__tree": "cpp"
-  }
+  },
+  "doxdocgen.c.commentPrefix": "/// ",
+  "doxdocgen.c.firstLine": "",
+  "doxdocgen.c.lastLine": "",
+  "doxdocgen.c.triggerSequence": "///",
+  "doxdocgen.cpp.tparamTemplate": "\\tparam {param} ",
+  "doxdocgen.file.fileTemplate": "\\file {indent:9}{name}",
+  "doxdocgen.file.versionTag": "\\version 0.1",
+  "doxdocgen.generic.authorTag": "\\author {indent:9}{author}",
+  "doxdocgen.generic.briefTemplate": "{text}",
+  "doxdocgen.generic.dateTemplate": "\\date {indent:9}{date}",
+  "doxdocgen.generic.paramTemplate": "\\param {param} ",
+  "doxdocgen.generic.returnTemplate": "\\return {type} ",
+  "doxdocgen.generic.useGitUserEmail": true,
+  "doxdocgen.generic.useGitUserName": true,
+  "doxdocgen.generic.dateFormat": "DD/MM/YYYY",
+  "doxdocgen.file.fileOrder": [
+    "brief",
+    "empty",
+    "file",
+    "author",
+    "date",
+  ],
 }

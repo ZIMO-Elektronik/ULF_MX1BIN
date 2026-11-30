@@ -88,13 +88,11 @@ requires(sizeof(std::iter_value_t<InputIt>) == 1uz)
                                static_cast<uint32_t>(decode_8(in)) << 0u);
 }
 
-/**
- * Calculates the unencoded size of a data type within a stream
- *
- * @tparam T Type to calculate size
- *
- * @return Size of type in stream
- */
+/// Calculates the unencoded size of a data type within a stream
+///
+/// \tparam T Type to calculate size
+///
+/// \return Size of type in stream
 template<typename T>
 [[maybe_unused]] constexpr auto stream_size() {
   if constexpr (trivial_data<T> || optional_trivial_data<T>)
@@ -114,15 +112,13 @@ template<typename T>
   else std::unreachable();
 }
 
-/**
- * Calculates the required, unencoded, size of a data type within a stream
- *
- * \note  Optional data types count as `zero`
- *
- * @tparam T Type to calculate size
- *
- * @return Size of type in stream
- */
+/// Calculates the required, unencoded, size of a data type within a stream
+///
+/// \note  Optional data types count as `zero`
+///
+/// \tparam T Type to calculate size
+///
+/// \return Size of type in stream
 template<typename T>
 [[maybe_unused]] constexpr auto required_stream_size() {
   if constexpr (detail::is_optional<T>) return 0uz;

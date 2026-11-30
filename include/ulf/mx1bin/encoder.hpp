@@ -22,55 +22,109 @@ namespace ulf::mx1bin {
 template<std::ranges::output_range<uint8_t> R>
 struct StreamEncoder;
 
+/// A Message is encodable if `encode` can be defined for this Message
+///
+/// \tparam T Type
+/// \tparam E Encoder type
 template<typename T, typename E = StreamEncoder<std::vector<uint8_t>>>
 concept EncodableProtocolMessage =
   ProtocolMessage<T> && requires(T t, E e) { encode(t, e); };
 
+/// StreamEncoder
+///
+/// \details
+/// A StreamEncoder encodes given values to the end of its underlying range.
+///
+/// Compatible values can be given to its `encode` methods and will be
+/// dispatched at compile time
+///
+/// \tparam R Output range type
 template<std::ranges::output_range<uint8_t> R>
 struct StreamEncoder {
+  /// Range CTor
+  ///
+  /// \param r  Output range
   constexpr StreamEncoder(R& r) : _iter{std::back_inserter(r)} {}
 
+  /// Adds the start of frame bytes
+  ///
+  /// \return this
   constexpr StreamEncoder& addSOF() {
     *_iter++ = detail::soh;
     *_iter++ = detail::soh;
     return *this;
   }
 
+  /// Adds the end of transmission bytes
+  ///
+  /// \return this
   constexpr StreamEncoder& addEOT() {
     *_iter++ = detail::eot;
     return *this;
   }
 
+  /// Encodes an uint8_t
+  ///
+  /// \param val  Value
   constexpr auto encode(uint8_t val) { encode_impl(val); }
+
+  /// Encodes an uint16_t
+  ///
+  /// \param val  Value
   constexpr auto encode(uint16_t val) { encode_impl(val); }
 
+  /// Encodes an optional value
+  ///
+  /// \tparam T   Type within optional
+  ///
+  /// \param val  Value
   template<class T>
   constexpr auto encode(std::optional<T> const val) {
     if (val) encode(*val);
   }
 
+  /// Encodes a strong enum
+  ///
+  /// \tparam T Type
+  ///
+  /// \param val  Value
   template<class T>
   requires strong_enum<T, std::uint8_t> || strong_enum<T, std::uint16_t>
-  constexpr auto encode(T x) {
-    encode_impl(static_cast<std::underlying_type_t<T>>(x));
+  constexpr auto encode(T val) {
+    encode_impl(static_cast<std::underlying_type_t<T>>(val));
   }
 
+  /// Encodes a bitfield
+  ///
+  /// \tparam T Type
+  ///
+  /// \param val  Value
   template<class T>
   requires bitfield<T, std::uint8_t> || bitfield<T, std::uint16_t>
-  constexpr auto encode(T const& x) {
+  constexpr auto encode(T const& val) {
     if constexpr (bitfield<T, std::uint8_t>)
-      encode_impl(static_cast<std::uint8_t>(x));
+      encode_impl(static_cast<std::uint8_t>(val));
     else if constexpr (bitfield<T, std::uint16_t>)
-      encode_impl(static_cast<std::uint16_t>(x));
+      encode_impl(static_cast<std::uint16_t>(val));
     else std::unreachable();
   }
 
+  /// Encode a list of values in order
+  ///
+  /// \tparam Args
+  ///
+  /// \param args
   template<typename... Args>
   constexpr auto encode(Args... args) {
     return (encode(args), ...);
   }
 
 private:
+  /// `uint8_t` Encode implementation
+  ///
+  /// \param val Value
+  ///
+  /// \return this
   constexpr StreamEncoder& encode_impl(uint8_t val) {
     auto const v{static_cast<uint8_t>(val)};
     if (detail::is_control_char(v)) {
@@ -79,6 +133,12 @@ private:
     } else *_iter++ = v;
     return *this;
   }
+
+  /// `uint16_t` Encode implementation
+  ///
+  /// \param val Value
+  ///
+  /// \return this
   constexpr StreamEncoder& encode_impl(uint16_t val) {
     auto const v{static_cast<uint16_t>(val)};
     encode_impl(static_cast<uint8_t>(v >> 8u));
@@ -89,13 +149,28 @@ private:
   std::back_insert_iterator<R> _iter; ///< Iterator
 };
 
+/// Encode using member list
+///
+/// \tparam T Type
+/// \tparam R Range
+///
+/// \param obj      Encodable object
+/// \param encoder  Encoder
 template<typename T, std::ranges::output_range<uint8_t> R>
+requires detail::has_member_list<T>
 constexpr void encode(T const& obj, StreamEncoder<R>& encoder) {
   std::apply([&](auto... member) { (encoder.encode(obj.*member), ...); },
              T::members::members);
 }
 
-template<typename T, std::ranges::output_range<uint8_t> R>
+/// Encode a message
+///
+/// \tparam T Type
+/// \tparam R Range
+///
+/// \param obj  Encodable message
+/// \param r    Output range
+template<ProtocolMessage T, std::ranges::output_range<uint8_t> R>
 constexpr void encode(T const& obj, R& r) {
   StreamEncoder<R> encoder{r};
 

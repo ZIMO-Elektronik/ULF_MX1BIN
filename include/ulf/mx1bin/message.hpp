@@ -47,34 +47,58 @@ namespace ulf::mx1bin {
 
 namespace detail {
 
+/// This concept explicitly states types that are Short messages even if the
+/// definition says otherwise
+///
+/// \tparam T Message
 template<class T>
 concept ShortMessageException = std::same_as<T, LocoMemoryQuery::Reply>;
 
+/// This concept explicitly states types that are Long messages even if the
+/// definition says otherwise
+///
+/// \tparam T Message
 template<class T>
 concept LongMessageException = false;
 
 } // namespace detail
 
+/// Protocol message concept
+///
+/// \details
+/// Many mechanisms used in this library need a definition for a message head
+/// and their respective member lists
+///
+/// \tparam T Message
 template<typename T>
-concept ProtocolMessage = detail::has_head<T> && detail::has_member_list<T>;
+concept ProtocolMessage = detail::has_member_list<T> && detail::has_head<T> &&
+                          detail::has_member_list<typename T::Head>;
 
 /// Long frame message concept
+///
+/// \details
+/// Unless an exception says otherwise, a message is long when its stream size
+/// exceeds 14 bytes total.
+///
+/// \tparam T Message
 template<class T>
 concept LongMessage =
   detail::LongMessageException<T> ||
-  (!detail::ShortMessageException<T> && detail::has_member_list<T> &&
-   detail::has_head<T> && detail::has_member_list<typename T::Head> &&
-   requires {
-     requires T::members::stream_size + T::Head::members::stream_size >= 15uz;
-   });
+  (!detail::ShortMessageException<T> && ProtocolMessage<T> && requires {
+    requires T::members::stream_size + T::Head::members::stream_size >= 15uz;
+  });
 
 /// Short frame message concept
+///
+/// \details
+/// Unless an exception says otherwise, a message is short when its stream size
+/// does NOT exceed 14 bytes.
+///
+/// \tparam T Message
 template<class T>
 concept ShortMessage =
   detail::ShortMessageException<T> ||
-  (!detail::LongMessageException<T> && detail::has_member_list<T> &&
-   detail::has_head<T> && detail::has_member_list<typename T::Head> &&
-   !LongMessage<T>);
+  (!detail::LongMessageException<T> && ProtocolMessage<T> && !LongMessage<T>);
 
 /// Message
 using Message = std::variant<Ack,
@@ -113,6 +137,9 @@ using Message = std::variant<Ack,
 
 namespace detail {
 
+/// Total stream size of a given message
+///
+/// \tparam M Message
 template<ProtocolMessage M>
 constexpr auto message_stream_size = [] {
   using head_t = typename M::Head;
@@ -123,6 +150,9 @@ constexpr auto message_stream_size = [] {
   return head_members_t::stream_size + message_members_t::stream_size;
 }();
 
+/// Required stream size of a given message excluding optionals
+///
+/// \tparam M Message
 template<ProtocolMessage M>
 constexpr auto required_message_stream_size = [] {
   using head_t = typename M::Head;
@@ -133,11 +163,15 @@ constexpr auto required_message_stream_size = [] {
          message_members_t::required_stream_size;
 }();
 
+/// CRC stream size of a given message
+///
+/// \tparam M Message
 template<ProtocolMessage M>
 constexpr auto crc_stream_size = ShortMessage<M>  ? 1u
                                  : LongMessage<M> ? 2u
                                                   : 0u;
 
+/// Maximum stream size of all defined messages
 constexpr auto max_message_stream_size =
   []<std::size_t... I>(std::index_sequence<I...>) consteval {
     return std::max(
@@ -146,6 +180,8 @@ constexpr auto max_message_stream_size =
   }(std::make_index_sequence<std::variant_size_v<Message>>{});
 
 } // namespace detail
+
+/// Packet
 using Packet =
   ztl::inplace_vector<uint8_t,
                       2u                                       // SOF
