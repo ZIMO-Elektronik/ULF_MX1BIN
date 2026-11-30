@@ -24,6 +24,7 @@ constexpr Packet response2mx1bin(E const& re) {
   StreamEncoder e{result};
   e.addSOF();
 
+  encode(re.head, e);
   encode(re, e);
 
   if constexpr (LongMessage<E>) {

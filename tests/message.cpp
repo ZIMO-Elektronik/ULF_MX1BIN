@@ -380,7 +380,31 @@ TEST(Message, CommandStationEquipmentQuery) {
   ASSERT_EQ(message.zero, result.message.zero);
 }
 
-// TEST(Message, CommandStationEquipmentQuery_Reply) {}
+TEST(Message, CommandStationEquipmentQuery_Reply) {
+  static_assert(CompatibleProtocolMessage<
+                ulf::mx1bin::CommandStationEquipmentQuery::Reply>);
+
+  ulf::mx1bin::CommandStationEquipmentQuery::Reply message{
+    .cAddress = 0xAA55,
+    .cDevice = 0xAA,
+    .cRom_size = 0x55,
+    .cRam_size = 0xAA,
+    .cPrintver = 0x55AA,
+    .cVersion = 0x55AA,
+    .cDate_day = 0x55,
+    .cDate_month = 0xAA,
+    .cDate_century = 0x55,
+    .cDate_year = 0xAAu,
+    .cSwitches = 0x55u,
+    .cDevelopVersion = 0xAAu,
+    .cBootRom = 0x55AAu,
+    .cBootRom_develop = 0x55u,
+    .values = 0xAAu,
+  };
+
+  auto const result{encode_and_decode(message)};
+  ASSERT_EQ(result.message, message);
+}
 
 TEST(Message, SerialInfo) {
   static_assert(CompatibleProtocolMessage<ulf::mx1bin::SerialInfo>);
