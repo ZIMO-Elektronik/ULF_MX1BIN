@@ -17,6 +17,8 @@ This command attempts to retrieve the current drive data for a given loco addres
 
 ### [Level 1 Ack](../../definition/message_type/level_1_ack.md)
 
+!!! info "Although because of its size this message qualifies as a `long` message, it is defined as `short` and thus receives a `CRC8`"
+
 | Offset |       Section |   Size | Field                                   | Value               | Description                |
 | -----: | ------------: | -----: | --------------------------------------- | ------------------- | -------------------------- |
 |      0 |          Head | 1 Byte | [Unique Sequence-ID]                    | -                   | -                          |

@@ -13,22 +13,24 @@
 #include <ztl/inplace_vector.hpp>
 #include "crc16.hpp"
 #include "crc8.hpp"
+#include "encoder.hpp"
 #include "message.hpp"
 
 namespace ulf::mx1bin {
 
-template<Encodable E>
+template<EncodableProtocolMessage E>
 constexpr Packet response2mx1bin(E const& re) {
   Packet result{};
   StreamEncoder e{result};
   e.addSOF();
 
-  e = re.encode(e);
+  encode(re.head, e);
+  encode(re, e);
 
-  if constexpr (Long<E>) {
-    e.uint16(crc16(std::span<uint8_t const>{result}.subspan(2uz)));
+  if constexpr (LongMessage<E>) {
+    e.encode(crc16(std::span<uint8_t const>{result}.subspan(2uz)));
   } else {
-    e.uint8(crc8(std::span<uint8_t const>{result}.subspan(2uz)));
+    e.encode(crc8(std::span<uint8_t const>{result}.subspan(2uz)));
   }
 
   e.addEOT();

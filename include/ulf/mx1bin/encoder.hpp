@@ -13,73 +13,120 @@
 #include <concepts>
 #include <span>
 #include <ztl/ztl.hpp>
+#include "concepts.hpp"
+#include "message.hpp"
 #include "utility.hpp"
 
 namespace ulf::mx1bin {
 
-/// Is implicitly or explicitly convertible to
-template<typename _From, typename _To>
-concept convertible_to = std::is_convertible_v<_From, _To> ||
-                         requires { static_cast<_To>(std::declval<_From>()); };
-
-template<typename T, typename To>
-concept ConvertibleTo = convertible_to<T, To>;
-
-/// Optional and is convertible to
-template<typename T, typename To>
-concept OptionalConvertibleTo =
-  std::same_as<std::optional<typename std::remove_cvref_t<T>::value_type>,
-               typename std::remove_cvref_t<T>> &&
-  ConvertibleTo<typename std::remove_cvref_t<T>::value_type, To>;
-
-/// Field encoder
-template<typename T>
-concept FieldEncoder = requires(T t, uint8_t const u8, uint16_t const u16) {
-  { t.uint8(u8) } -> std::same_as<T&>;
-  { t.uint16(u16) } -> std::same_as<T&>;
-};
-
-/// Optional field encoder
-template<typename T>
-concept OptionalFieldEncoder = requires(
-  T t, std::optional<uint8_t> const o_u8, std::optional<uint16_t> const o_u16) {
-  { t.uint8(o_u8) } -> std::same_as<T&>;
-  { t.uint16(o_u16) } -> std::same_as<T&>;
-};
-
-/// Is Encoder
-template<typename T>
-concept Encoder = FieldEncoder<T> && OptionalFieldEncoder<T>;
-
-/// MX1Bin message stream encoder
 template<std::ranges::output_range<uint8_t> R>
-requires std::constructible_from<std::back_insert_iterator<R>, R&>
+struct StreamEncoder;
+
+/// A Message is encodable if `encode` can be defined for this Message
+///
+/// \tparam T Type
+/// \tparam E Encoder type
+template<typename T, typename E = StreamEncoder<std::vector<uint8_t>>>
+concept EncodableProtocolMessage =
+  ProtocolMessage<T> && requires(T t, E e) { encode(t, e); };
+
+/// StreamEncoder
+///
+/// \details
+/// A StreamEncoder encodes given values to the end of its underlying range.
+///
+/// Compatible values can be given to its `encode` methods and will be
+/// dispatched at compile time
+///
+/// \tparam R Output range type
+template<std::ranges::output_range<uint8_t> R>
 struct StreamEncoder {
-  // Construct
-  StreamEncoder(R& r) : _iter{std::back_inserter(r)} {}
+  /// Range CTor
+  ///
+  /// \param r  Output range
+  constexpr StreamEncoder(R& r) : _iter{std::back_inserter(r)} {}
 
-  StreamEncoder(std::back_insert_iterator<R> iter) : _iter{iter} {}
-
-  StreamEncoder& addSOF() {
+  /// Adds the start of frame bytes
+  ///
+  /// \return this
+  constexpr StreamEncoder& addSOF() {
     *_iter++ = detail::soh;
     *_iter++ = detail::soh;
     return *this;
   }
 
-  StreamEncoder& addEOT() {
+  /// Adds the end of transmission bytes
+  ///
+  /// \return this
+  constexpr StreamEncoder& addEOT() {
     *_iter++ = detail::eot;
     return *this;
   }
 
-  /// Encode uint8
+  /// Encodes an uint8_t
+  ///
+  /// \param val  Value
+  constexpr auto encode(uint8_t val) { encode_impl(val); }
+
+  /// Encodes an uint16_t
+  ///
+  /// \param val  Value
+  constexpr auto encode(uint16_t val) { encode_impl(val); }
+
+  /// Encodes an optional value
+  ///
+  /// \tparam T   Type within optional
+  ///
+  /// \param val  Value
+  template<class T>
+  constexpr auto encode(std::optional<T> const val) {
+    if (val) encode(*val);
+  }
+
+  /// Encodes a strong enum
   ///
   /// \tparam T Type
-  /// \param  t Value
-  /// \warning UB if out of space
-  template<typename T>
-  requires ConvertibleTo<T, uint8_t>
-  StreamEncoder& uint8(T const t) {
-    auto const v{static_cast<uint8_t>(t)};
+  ///
+  /// \param val  Value
+  template<class T>
+  requires strong_enum<T, std::uint8_t> || strong_enum<T, std::uint16_t>
+  constexpr auto encode(T val) {
+    encode_impl(static_cast<std::underlying_type_t<T>>(val));
+  }
+
+  /// Encodes a bitfield
+  ///
+  /// \tparam T Type
+  ///
+  /// \param val  Value
+  template<class T>
+  requires bitfield<T, std::uint8_t> || bitfield<T, std::uint16_t>
+  constexpr auto encode(T const& val) {
+    if constexpr (bitfield<T, std::uint8_t>)
+      encode_impl(static_cast<std::uint8_t>(val));
+    else if constexpr (bitfield<T, std::uint16_t>)
+      encode_impl(static_cast<std::uint16_t>(val));
+    else std::unreachable();
+  }
+
+  /// Encode a list of values in order
+  ///
+  /// \tparam Args
+  ///
+  /// \param args
+  template<typename... Args>
+  constexpr auto encode(Args... args) {
+    return (encode(args), ...);
+  }
+
+private:
+  /// `uint8_t` Encode implementation
+  ///
+  /// \param val Value
+  ///
+  /// \return this
+  constexpr StreamEncoder& encode_impl(uint8_t val) {
+    auto const v{static_cast<uint8_t>(val)};
     if (detail::is_control_char(v)) {
       *_iter++ = detail::dle;
       *_iter++ = v ^ detail::cypher;
@@ -87,46 +134,48 @@ struct StreamEncoder {
     return *this;
   }
 
-  /// Overloaded Encode uint8
+  /// `uint16_t` Encode implementation
   ///
-  /// \tparam T Optional type
-  /// \param  v Optional value
-  /// \see StreamEncoder::uint8(uint8_t)
-  template<typename T>
-  requires OptionalConvertibleTo<T, uint8_t>
-  StreamEncoder& uint8(T&& t) {
-    if (t) return uint8(static_cast<uint8_t>(*t));
-    else return *this;
-  }
-
-  /// Encode uint16
+  /// \param val Value
   ///
-  /// \tparam T Type
-  /// \param  t Value
-  /// \warning UB if out of space
-  template<typename T>
-  requires ConvertibleTo<T, uint16_t>
-  StreamEncoder& uint16(T const t) {
-    auto const v{static_cast<uint16_t>(t)};
-    uint8(static_cast<uint8_t>(v >> 8u));
-    uint8(static_cast<uint8_t>(v >> 0u));
+  /// \return this
+  constexpr StreamEncoder& encode_impl(uint16_t val) {
+    auto const v{static_cast<uint16_t>(val)};
+    encode_impl(static_cast<uint8_t>(v >> 8u));
+    encode_impl(static_cast<uint8_t>(v >> 0u));
     return *this;
   }
 
-  /// Overloaded Encode uint16
-  ///
-  /// \tparam T Optional type
-  /// \param  v Optional value
-  /// \see StreamEncoder::uint16(uint16_t)
-  template<typename T>
-  requires OptionalConvertibleTo<T, uint16_t>
-  StreamEncoder& uint16(T&& v) {
-    if (v) return uint16(*v);
-    else return *this;
-  }
-
-private:
   std::back_insert_iterator<R> _iter; ///< Iterator
 };
+
+/// Encode using member list
+///
+/// \tparam T Type
+/// \tparam R Range
+///
+/// \param obj      Encodable object
+/// \param encoder  Encoder
+template<typename T, std::ranges::output_range<uint8_t> R>
+requires detail::has_member_list<T>
+constexpr void encode(T const& obj, StreamEncoder<R>& encoder) {
+  std::apply([&](auto... member) { (encoder.encode(obj.*member), ...); },
+             T::members::members);
+}
+
+/// Encode a message
+///
+/// \tparam T Type
+/// \tparam R Range
+///
+/// \param obj  Encodable message
+/// \param r    Output range
+template<ProtocolMessage T, std::ranges::output_range<uint8_t> R>
+constexpr void encode(T const& obj, R& r) {
+  StreamEncoder<R> encoder{r};
+
+  encode(obj.head, encoder);
+  encode(obj, encoder);
+}
 
 } // namespace ulf::mx1bin
