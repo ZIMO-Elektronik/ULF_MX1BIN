@@ -135,6 +135,27 @@ TEST(decoder, strip_encoded_crc16) {
   ASSERT_EQ(message, result);
 }
 
+TEST(decoder, decode_crc8) {
+  std::vector<uint8_t> frame{0xAAu, 0x55u, 0x01u};
+  ulf::mx1bin::StreamDecoder d{frame};
+
+  ASSERT_EQ(d.decode_crc<uint8_t>(), 0x01u);
+  ASSERT_EQ(d.remaining(), 2u);
+}
+
+TEST(decoder, decode_escaped_crc16) {
+  std::vector<uint8_t> frame{0xAAu,
+                             0x55u,
+                             ulf::mx1bin::detail::dle,
+                             0x01u ^ ulf::mx1bin::detail::cypher,
+                             ulf::mx1bin::detail::dle,
+                             0x17u ^ ulf::mx1bin::detail::cypher};
+  ulf::mx1bin::StreamDecoder d{frame};
+
+  ASSERT_EQ(d.decode_crc<uint16_t>(), 0x0117u);
+  ASSERT_EQ(d.remaining(), 2u);
+}
+
 TEST(decoder, decode_uint8) {
   uint8_t const value{0x80u};
 

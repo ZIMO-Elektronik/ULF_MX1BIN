@@ -71,13 +71,31 @@ struct StreamDecoder {
   /// @tparam type Type of CRC (uint8_t or uint16_t)
   /// @return NewDecoder reference
   template<typename type>
+  requires std::same_as<type, uint8_t> || std::same_as<type, uint16_t>
   constexpr StreamDecoder& strip_crc() {
-    assert(_iter != _end);
-    for (uint8_t i{0u}; i++ < sizeof(type);) {
-      if (*(_end - 2) == detail::dle) _end--; // Catch encoded crc
-      _end--;
-    }
+    static_cast<void>(decode_crc<type>());
     return *this;
+  }
+
+  /// Decodes and strips CRC from the end of the stream
+  ///
+  /// @tparam type Type of CRC (uint8_t or uint16_t)
+  /// @return Decoded CRC
+  template<typename type>
+  requires std::same_as<type, uint8_t> || std::same_as<type, uint16_t>
+  constexpr type decode_crc() {
+    type crc{};
+    for (uint8_t i{0u}; i < sizeof(type); i++) {
+      assert(_iter != _end);
+      auto byte{static_cast<uint8_t>(*(_end - 1))};
+      _end--;
+      if (_iter != _end && *(_end - 1) == detail::dle) {
+        byte ^= detail::cypher;
+        _end--;
+      }
+      crc |= static_cast<type>(byte << (8u * i));
+    }
+    return crc;
   }
 
   /// Calculate remaining size
