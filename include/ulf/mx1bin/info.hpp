@@ -17,13 +17,13 @@
 namespace ulf::mx1bin {
 
 /// FrameType
-enum class FrameType : uint8_t {
+enum struct FrameType : uint8_t {
   Short = 0b0u,
   Long = 0b1u,
 };
 
 /// MessageType
-enum class MessageType : uint8_t {
+enum struct MessageType : uint8_t {
   Primary = 0b00u,
   L1Ack = 0b10u,
   ReplyL2 = 0b01u,
@@ -31,13 +31,13 @@ enum class MessageType : uint8_t {
 };
 
 /// Sender
-enum class Sender : uint8_t {
+enum struct Sender : uint8_t {
   CommandStation = 0b0u,
   PC = 0b1u,
 };
 
 /// StationType
-enum class StationType : uint8_t {
+enum struct StationType : uint8_t {
   MX1 = 0x00u,
   MX8 = 0x01u,
   MX9 = 0x02u,
