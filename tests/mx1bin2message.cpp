@@ -52,8 +52,8 @@ TEST(mx1bin2message, malformed_sof) {
   ulf::mx1bin::TrackControl message{.cAction =
                                       ulf::mx1bin::TrackControl::TrackOn};
   auto stream{encode_message(message)};
-  stream[0] = 0x02u; //
-  stream[1] = 0x02u; // Changes to SOF
+  stream[0uz] = 0x02u; //
+  stream[1uz] = 0x02u; // Changes to SOF
 
   auto const result{ulf::mx1bin::mx1bin_2message(stream)};
 

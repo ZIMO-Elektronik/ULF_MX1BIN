@@ -24,6 +24,8 @@ The protocol is based on type-sized messages, that can be roughly categorized in
 
 The stream representation is encoded before and after transfer. Hence, the actual message size may differ from the stream size. 
 
+A rewrite of the protocol as Markdown can be found [here](data/PROTOCOL.md). Otherwise, the [pdf](<data/The serial communication of the MX1_MXULF_V5_9.pdf>) still applies.
+
 :construction:
 > [!TODO]
 > Place example diagrams here
@@ -91,9 +93,9 @@ A matching  `Reply` type is contained in each primary `Message`. Once filled, it
 
 ```cpp
 // Create Response from Feedback
-decltype(message)::Reply reply{}; // Can be Aggregate-initalized
+decltype(message)::Reply reply{}; // Can be Aggregate-initialized
 reply.head.uSID = next_uSID; 
-reply.head.reply_uSID = message.head.uSID; 
+reply.head.reply_uSID = message.head.uSID;
 
 // Possibly other modifications
 // ... //
