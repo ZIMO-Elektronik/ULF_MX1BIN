@@ -34,7 +34,7 @@ This command attempts to retrieve the current drive data for a given loco addres
 |     13 | Optional Data | 1 Byte | [cData4](#cdata4)                       | -                   | -                          |
 |     14 | Optional Data | 1 Byte | [cData5](#cdata5)                       | -                   | -                          |
 
-!!! info "In case the address is not known, the command station can send defualt values (everything `0`)"
+!!! info "In case the address is not known, the command station can send default values (everything `0`)"
 
 ---
 

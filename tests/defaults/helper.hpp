@@ -1,17 +1,18 @@
 #pragma once
 
 #include <gtest/gtest.h>
+#include <ulf/mx1bin.hpp>
 #include "../helper.hpp"
 
-template<Codable T>
+template<CompatibleProtocolMessage T>
 void check_info(T const& t) {
   ASSERT_EQ(t.head.info.sender, ulf::mx1bin::detail::defaultSender);
   ASSERT_EQ(t.head.info.stationType, ulf::mx1bin::StationType::MX1);
 
-  if constexpr (ulf::mx1bin::Long<T>) {
+  if constexpr (ulf::mx1bin::LongMessage<T>) {
     // Long frame
     ASSERT_EQ(t.head.info.frameType, ulf::mx1bin::FrameType::Long);
-  } else if constexpr (ulf::mx1bin::Short<T>) {
+  } else if constexpr (ulf::mx1bin::ShortMessage<T>) {
     // Short frame
     ASSERT_EQ(t.head.info.frameType, ulf::mx1bin::FrameType::Short);
   } else {
@@ -32,12 +33,12 @@ void check_info(T const& t) {
   }
 }
 
-template<ulf::mx1bin::Command C, Codable T>
+template<ulf::mx1bin::Command C, CompatibleProtocolMessage T>
 void check_code(T const& t) {
   ASSERT_EQ(t.head.code, C);
 }
 
-template<ulf::mx1bin::Command C, Codable T>
+template<ulf::mx1bin::Command C, CompatibleProtocolMessage T>
 void check() {
   T message{};
 

@@ -13,9 +13,8 @@
 #include <cstdint>
 #include "../bitfields.hpp"
 #include "../commands.hpp"
-#include "../decoder.hpp"
-#include "../encoder.hpp"
 #include "../error.hpp"
+#include "../members.hpp"
 #include "message_base.hpp"
 
 namespace ulf::mx1bin {
@@ -31,15 +30,9 @@ struct TAck {
                                     detail::defaultSender,
                                     StationType::MX1},
             .code = C};
-  template<Encoder E>
-  E encode(E e) const {
-    return head.encode(e);
-  }
-  template<Decoder D>
-  static std::expected<TAck<C>, std::errc> decode(D& d) {
-    if (auto const head{Head::decode(d)}) return TAck<C>{.head = *head};
-    else return std::unexpected(head.error());
-  }
+
+  using members = member_list<>;
+
   constexpr bool operator==(TAck const&) const = default;
   constexpr TAck& operator=(TAck const&) = default;
 };
